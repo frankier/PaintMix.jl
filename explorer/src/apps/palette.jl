@@ -194,7 +194,6 @@ function palette_ramp_matrix(d::ExplorerData)
     ramps = pairwise_ramps(d.model)
     labels = [pigment_label(d, i) for i in 1:4]
     io = IOBuffer()
-    print(io, "<section class=\"card\"><h2>Pairwise mixture ramps</h2>")
     print(io, "<table class=\"ramp-matrix\"><thead><tr><th></th>")
     for label in labels
         print(io, "<th>", _esc(label), "</th>")
@@ -211,12 +210,13 @@ function palette_ramp_matrix(d::ExplorerData)
         print(io, "</tr>")
     end
     print(io, "</tbody></table>")
-    print(
-        io,
-        "<p class=\"muted\">Each strip runs from the row pigment to the column ",
-        "pigment through <code>mix</code>, not a linear RGB blend.</p></section>",
+    body = String(take!(io)) * tag(
+        "p",
+        "Each strip runs from the row pigment to the column pigment through " *
+            "<code>mix</code>, not a linear RGB blend.";
+        class = "muted",
     )
-    return String(take!(io))
+    return tag("section", tag("h2", "Pairwise mixture ramps") * body; class = "card")
 end
 
 """
@@ -227,9 +227,6 @@ the per-channel residual and the runtime chromaticity. Works without the
 spectral reference; the chromaticity column then shows a dash.
 """
 function palette_caption(d::ExplorerData)
-    io = IOBuffer()
-    print(io, "<section class=\"cards\"><article class=\"card\">")
-    print(io, "<h2>Nominal paper colors vs runtime vertices</h2>")
     rows = []
     for r in nominal_rows(d)
         xy = r.xy === nothing ? "—" : @sprintf("%.4f, %.4f", r.xy[1], r.xy[2])
@@ -247,52 +244,53 @@ function palette_caption(d::ExplorerData)
             )
         )
     end
-    print(
-        io, html_table(
+    nominal = card(
+        "Nominal paper colors vs runtime vertices",
+        html_table(
             rows; headers = [
                 "slot", "nominal name", "code", "nominal linear", "nominal hex",
                 "runtime linear", "runtime hex", "residual", "runtime xy",
             ]
-        )
+        ) * tag(
+            "p",
+            "Residual is the runtime vertex minus the nominal paper color. " *
+                "The forward table is 8-bit, so the runtime hex clips PY74's negative blue channel.";
+            class = "muted",
+        ) * tag(
+            "p",
+            "The workbook's other twenty pigments are not shown: " *
+                "the C.I.-name-to-column mapping is unverified (PLAN.md, problem 6).";
+            class = "muted",
+        ),
     )
-    print(
-        io,
-        "<p class=\"muted\">Residual is the runtime vertex minus the nominal ",
-        "paper color. The forward table is 8-bit, so the runtime hex clips ",
-        "PY74's negative blue channel.</p>",
-    )
-    print(
-        io,
-        "<p class=\"muted\">The workbook's other twenty pigments are not shown: ",
-        "the C.I.-name-to-column mapping is unverified (PLAN.md, problem 6).</p>",
-    )
-    print(io, "</article>")
 
+    cards = [nominal]
     if d.quad !== nothing
         primaries = srgb_primaries(d.quad)
         d65 = d65_xy(d.quad)
-        print(io, "<article class=\"card\"><h2>sRGB reference</h2>")
-        print(
-            io, html_table(
-                [
-                    (
-                        "R primary",
-                        @sprintf("%.4f, %.4f", primaries[1][1], primaries[1][2]),
-                    ),
-                    (
-                        "G primary",
-                        @sprintf("%.4f, %.4f", primaries[2][1], primaries[2][2]),
-                    ),
-                    (
-                        "B primary",
-                        @sprintf("%.4f, %.4f", primaries[3][1], primaries[3][2]),
-                    ),
-                    ("D65 white", @sprintf("%.4f, %.4f", d65[1], d65[2])),
-                ]
-            )
+        push!(
+            cards,
+            card(
+                "sRGB reference",
+                html_table(
+                    [
+                        (
+                            "R primary",
+                            @sprintf("%.4f, %.4f", primaries[1][1], primaries[1][2]),
+                        ),
+                        (
+                            "G primary",
+                            @sprintf("%.4f, %.4f", primaries[2][1], primaries[2][2]),
+                        ),
+                        (
+                            "B primary",
+                            @sprintf("%.4f, %.4f", primaries[3][1], primaries[3][2]),
+                        ),
+                        ("D65 white", @sprintf("%.4f, %.4f", d65[1], d65[2])),
+                    ]
+                ),
+            ),
         )
-        print(io, "</article>")
     end
-    print(io, "</section>")
-    return String(take!(io))
+    return cards_section(cards)
 end

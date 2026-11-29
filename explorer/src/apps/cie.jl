@@ -360,23 +360,18 @@ function cie_caption(d::ExplorerData)
     (quad === nothing || isempty(c.wavelength)) && return ""
     primaries = srgb_primaries(quad)
     d65 = d65_xy(quad)
-    io = IOBuffer()
-    print(io, "<section class=\"cards\">")
-
-    print(io, "<article class=\"card\"><h2>Reference points</h2>")
-    print(
-        io, html_table(
+    reference = card(
+        "Reference points",
+        html_table(
             [
                 ("R primary", @sprintf("%.4f, %.4f", primaries[1][1], primaries[1][2])),
                 ("G primary", @sprintf("%.4f, %.4f", primaries[2][1], primaries[2][2])),
                 ("B primary", @sprintf("%.4f, %.4f", primaries[3][1], primaries[3][2])),
                 ("D65 white", @sprintf("%.4f, %.4f", d65[1], d65[2])),
             ]
-        )
+        ),
     )
-    print(io, "</article>")
 
-    print(io, "<article class=\"card\"><h2>Pigment chromaticity layers</h2>")
     rows = []
     for p in pigment_chromaticities(c)
         fitted = p.fitted === nothing ? "—" :
@@ -389,10 +384,11 @@ function cie_caption(d::ExplorerData)
             )
         )
     end
-    print(io, html_table(rows; headers = ["Pigment", "K/S measured", "fitted", "runtime"]))
-    print(io, "</article></section>")
+    layers = card(
+        "Pigment chromaticity layers",
+        html_table(rows; headers = ["Pigment", "K/S measured", "fitted", "runtime"]),
+    )
 
-    print(io, "<section class=\"cards\"><article class=\"card\"><h2>Nominal paper colors</h2>")
     nominal = nominal_xy(quad)
     rows = []
     for i in 1:4
@@ -406,11 +402,9 @@ function cie_caption(d::ExplorerData)
             )
         )
     end
-    print(
-        io, html_table(
-            rows; headers = ["Name", "nominal linear RGB", "encoded", "chromaticity"]
-        )
+    paper = card(
+        "Nominal paper colors",
+        html_table(rows; headers = ["Name", "nominal linear RGB", "encoded", "chromaticity"]),
     )
-    print(io, "</article></section>")
-    return String(take!(io))
+    return cards_section([reference, layers]) * cards_section([paper])
 end

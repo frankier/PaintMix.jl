@@ -203,30 +203,21 @@ The static caption under the canvas: the dab formula, the default size, and
 the brush sources. Needs only the runtime payload.
 """
 function paint_caption(d::ExplorerData)
-    io = IOBuffer()
-    print(io, "<section class=\"cards\"><article class=\"card\">")
-    print(io, "<h2>How the dab works</h2>")
-    print(
-        io,
-        "<p>Each covered pixel lerps its latent toward the brush latent, ",
-        "then decodes:</p>",
+    dab = card(
+        "How the dab works",
+        "<p>Each covered pixel lerps its latent toward the brush latent, then decodes:</p>" *
+            "<p><code>z &larr; Latent((1&minus;&alpha;)z.c + &alpha;z_brush.c, " *
+            "(1&minus;&alpha;)z.r + &alpha;z_brush.r)</code>, then <code>decode</code>.</p>" *
+            tag(
+            "p",
+            "This is exactly <code>mix</code>, so overlapping strokes compose " *
+                "without re-encoding and the signed residual survives the stroke.";
+            class = "muted",
+        ),
     )
-    print(
-        io,
-        "<p><code>z &larr; Latent((1&minus;&alpha;)z.c + &alpha;z_brush.c, ",
-        "(1&minus;&alpha;)z.r + &alpha;z_brush.r)</code>, then <code>decode</code>.</p>",
-    )
-    print(
-        io,
-        "<p class=\"muted\">This is exactly <code>mix</code>, so overlapping ",
-        "strokes compose without re-encoding and the signed residual survives ",
-        "the stroke.</p>",
-    )
-    print(io, "</article>")
-
-    print(io, "<article class=\"card\"><h2>Canvas</h2>")
-    print(
-        io, html_table(
+    canvas = card(
+        "Canvas",
+        html_table(
             [
                 ("default size", "$(PAINT_DEFAULT_SIZE) x $(PAINT_DEFAULT_SIZE) px"),
                 ("brush sources", "pigment mixture or picked color"),
@@ -234,14 +225,12 @@ function paint_caption(d::ExplorerData)
                 ("RGB mode", "lerp the linear display, re-encode"),
                 ("frame throttle", "$(round(Int, 1 / PAINT_FRAME_INTERVAL)) Hz while dragging"),
             ]
-        )
+        ) * tag(
+            "p",
+            "The display matrix is the only large buffer that crosses the " *
+                "websocket, which is why the default edge is $(PAINT_DEFAULT_SIZE).";
+            class = "muted",
+        ),
     )
-    print(
-        io,
-        "<p class=\"muted\">The display matrix is the only large buffer that ",
-        "crosses the websocket, which is why the default edge is ",
-        "$(PAINT_DEFAULT_SIZE).</p>",
-    )
-    print(io, "</article></section>")
-    return String(take!(io))
+    return cards_section([dab, canvas])
 end

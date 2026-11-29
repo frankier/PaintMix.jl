@@ -39,6 +39,34 @@ function bonnie()
     return handle
 end
 
+# One page route: load the data, then render the page template around the body
+# the app builds. `body_fn(d, req)`; `head = false` skips the Bonito head,
+# `head = "<script>…"` replaces it with a custom head fragment. Pages get
+# MathJax by default because the evidence panels inline paper equations.
+function page_route(
+        path::AbstractString, name::AbstractString, title::AbstractString, body_fn;
+        head = true,
+    )
+    @get path function (req::HTTP.Request)
+        d = explorer_data()
+        h = head isa AbstractString ? head : (head ? head_content() * MATHJAX_HEAD : "")
+        return Oxygen.html(
+            render_page(name; title = title, head = h, body = body_fn(d, req))
+        )
+    end
+    return
+end
+
+# Standalone figure pages for debugging and iframes, one per app.
+const FIG_PAGES = (
+    ("spectra", spectra_app, "spectra figure"),
+    ("cie", cie_app, "CIE 1931 figure"),
+    ("palette", palette_cube_app, "palette figure"),
+    ("paint", paint_app, "paint figure"),
+    ("tables", tables_app, "tables figure"),
+    ("fit", fit_app, "fit figure"),
+)
+
 """
     register_routes!()
 
@@ -51,125 +79,48 @@ function register_routes!()
     # Re-read static files on each request: the CSS is edited during development.
     dynamicfiles(STATIC, "/static")
 
-    @get "/" function (req::HTTP.Request)
-        return Oxygen.html(
-            render_page("index"; title = "PaintMix explorer", body = index_body(explorer_data()))
-        )
-    end
-
-    @get "/provenance" function (req::HTTP.Request)
-        return Oxygen.html(
-            render_page(
-                "provenance"; title = "PaintMix explorer — provenance",
-                body = provenance_body(explorer_data())
-            )
-        )
-    end
-
-    @get "/spectra" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        body = app_html(spectra_app(d)) * diagnostic_details(spectra_caption(d))
-        return Oxygen.html(
-            render_page(
-                "spectra"; title = "PaintMix explorer — spectra", head = head,
-                body = body
-            )
-        )
-    end
-
-    @get "/cie" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        body = app_html(cie_app(d)) * diagnostic_details(cie_caption(d))
-        return Oxygen.html(
-            render_page("cie"; title = "PaintMix explorer — CIE 1931", head = head, body = body)
-        )
-    end
-
-    @get "/palette" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        body = app_html(palette_cube_app(d)) * app_html(palette_mixer_app(d)) *
+    page_route("/", "index", "PaintMix explorer", (d, req) -> index_body(d); head = false)
+    page_route(
+        "/provenance", "provenance", "PaintMix explorer — provenance",
+        (d, req) -> provenance_body(d); head = false
+    )
+    page_route(
+        "/learn", "learn", "PaintMix explorer — background",
+        (d, req) -> learn_body(d)
+    )
+    page_route(
+        "/spectra", "spectra", "PaintMix explorer — spectra",
+        (d, req) -> app_html(spectra_app(d)) * diagnostic_details(spectra_caption(d))
+    )
+    page_route(
+        "/cie", "cie", "PaintMix explorer — CIE 1931",
+        (d, req) -> app_html(cie_app(d)) * diagnostic_details(cie_caption(d))
+    )
+    page_route(
+        "/palette", "palette", "PaintMix explorer — palette",
+        (d, req) -> app_html(palette_cube_app(d)) * app_html(palette_mixer_app(d)) *
             diagnostic_details(palette_ramp_matrix(d) * palette_caption(d))
-        return Oxygen.html(
-            render_page(
-                "palette"; title = "PaintMix explorer — palette", head = head,
-                body = body
+    )
+    page_route(
+        "/paint", "paint", "PaintMix explorer — paint",
+        (d, req) -> app_html(paint_app(d)) * diagnostic_details(paint_caption(d))
+    )
+    page_route(
+        "/tables", "tables", "PaintMix explorer — tables",
+        (d, req) -> inverse_trace_panel(d, HTTP.URIs.queryparams(HTTP.URI(req.target))) *
+            app_html(tables_app(d)) * diagnostic_details(tables_caption(d))
+    )
+    page_route(
+        "/fit", "fit", "PaintMix explorer — surrogate fit",
+        (d, req) -> app_html(fit_app(d)) * diagnostic_details(fit_caption(d))
+    )
+
+    for (name, app_fn, label) in FIG_PAGES
+        @get "/fig/$name" function (req::HTTP.Request)
+            return Bonnie.app_page(
+                app_fn(explorer_data()); title = "PaintMix explorer — $label"
             )
-        )
-    end
-
-    @get "/paint" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        body = app_html(paint_app(d)) * diagnostic_details(paint_caption(d))
-        return Oxygen.html(
-            render_page(
-                "paint"; title = "PaintMix explorer — paint", head = head, body = body
-            )
-        )
-    end
-
-    @get "/tables" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        params = HTTP.URIs.queryparams(HTTP.URI(req.target))
-        body = inverse_trace_panel(d, params) * app_html(tables_app(d)) * diagnostic_details(tables_caption(d))
-        return Oxygen.html(
-            render_page(
-                "tables"; title = "PaintMix explorer — tables", head = head, body = body
-            )
-        )
-    end
-
-    @get "/fit" function (req::HTTP.Request)
-        d = explorer_data()
-        head = head_content()
-        body = app_html(fit_app(d)) * diagnostic_details(fit_caption(d))
-        return Oxygen.html(
-            render_page(
-                "fit"; title = "PaintMix explorer — surrogate fit", head = head,
-                body = body
-            )
-        )
-    end
-
-    # Standalone figure page for debugging and iframes, one per app.
-    @get "/fig/spectra" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            spectra_app(explorer_data()); title = "PaintMix explorer — spectra figure"
-        )
-    end
-
-    @get "/fig/cie" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            cie_app(explorer_data()); title = "PaintMix explorer — CIE 1931 figure"
-        )
-    end
-
-    @get "/fig/palette" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            palette_cube_app(explorer_data()); title = "PaintMix explorer — palette figure"
-        )
-    end
-
-    @get "/fig/paint" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            paint_app(explorer_data()); title = "PaintMix explorer — paint figure"
-        )
-    end
-
-    @get "/fig/tables" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            tables_app(explorer_data()); title = "PaintMix explorer — tables figure"
-        )
-    end
-
-    @get "/fig/fit" function (req::HTTP.Request)
-        return Bonnie.app_page(
-            fit_app(explorer_data()); title = "PaintMix explorer — fit figure"
-        )
+        end
     end
 
     return

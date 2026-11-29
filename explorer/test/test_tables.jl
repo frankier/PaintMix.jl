@@ -75,7 +75,7 @@ using Explorer
         @test size(slices.basin) == (2, 2)
         caption = Explorer.tables_caption(data)
         @test occursin("Acceptance gates", caption)
-        @test occursin("Not available: no sidecar.", caption)
+        @test occursin("Not available: no provenance file.", caption)
         @test isempty(Explorer.acceptance_gate_rows(data))
         @test isempty(Explorer.promoted_gate_names(data))
     end

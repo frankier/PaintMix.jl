@@ -1,9 +1,9 @@
 # `/fit`: the surrogate fit. Measured vs fitted spectra and chromaticity
 # displacement, plus the continuation history and diagnostics from the
-# sidecar.
+# provenance file.
 #
 # The spectra comparison needs the measured and fitted curves; the history
-# needs the sidecar. The page shows whichever is available and a note for the
+# needs the provenance file. The page shows whichever is available and a note for the
 # rest, so it never fails on a partial checkout.
 
 """
@@ -105,7 +105,7 @@ function fit_dom(session, d::ExplorerData)
     trace = Base.get(d.traces, "fit", nothing)
     panels = Any[fit_trace_dom(session, trace)]
     if !has_spectra && h === nothing && trace === nothing
-        push!(panels, Bonito.DOM.p("Fit data not available: the spectral reference and the provenance sidecar are both absent."; class = "muted"))
+        push!(panels, Bonito.DOM.p("Fit data not available: the spectral reference and the provenance file are both absent."; class = "muted"))
     end
     if has_spectra
         push!(
@@ -129,118 +129,92 @@ The server-rendered fit cards: history summary, diagnostics, and chromaticity
 displacement.
 """
 function fit_caption(d::ExplorerData)
-    io = IOBuffer()
-    print(io, "<section class=\"cards\">")
-    _fit_history_card(io, d)
-    _fit_diagnostics_card(io, d)
-    print(io, "</section>")
-    _fit_chromaticity_card(io, d)
-    _fit_comparison_card(io, d)
-    return String(take!(io))
+    return cards_section([_fit_history_card(d), _fit_diagnostics_card(d)]) *
+        _fit_chromaticity_card(d) *
+        _fit_comparison_card(d)
 end
 
-function _fit_history_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Continuation history</h2>")
+function _fit_history_card(d::ExplorerData)
     h = fit_history(d)
-    if h === nothing
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
-        tol = push_tolerance(d)
-        met = push_met_step(h, tol)
-        print(
-            io, html_table(
-                [
-                    ("steps", length(h.steps)),
-                    ("push tolerance", number(tol)),
-                    ("first step meeting tolerance", met === nothing ? "never" : met),
-                    ("stopped on step", last(h.steps)),
-                    ("converged steps", count(h.converged)),
-                ]
-            )
-        )
-        rows = [
-            (
-                h.steps[i], number(h.alpha[i]), number(h.epush[i]),
-                number(h.epull[i]), number(h.objective[i]), number(h.seconds[i]),
-                h.iterations[i], h.converged[i] ? "yes" : "no",
-            ) for i in eachindex(h.steps)
+    h === nothing && return card("Continuation history", muted_note("Not available: no provenance file."))
+    tol = push_tolerance(d)
+    met = push_met_step(h, tol)
+    summary = html_table(
+        [
+            ("steps", length(h.steps)),
+            ("push tolerance", number(tol)),
+            ("first step meeting tolerance", met === nothing ? "never" : met),
+            ("stopped on step", last(h.steps)),
+            ("converged steps", count(h.converged)),
         ]
-        print(
-            io, html_table(
-                rows; headers = [
-                    "step", "alpha", "Epush", "Epull", "objective", "seconds",
-                    "iterations", "converged",
-                ]
-            )
-        )
-    end
-    print(io, "</article>")
-    return
+    )
+    rows = [
+        (
+            h.steps[i], number(h.alpha[i]), number(h.epush[i]),
+            number(h.epull[i]), number(h.objective[i]), number(h.seconds[i]),
+            h.iterations[i], h.converged[i] ? "yes" : "no",
+        ) for i in eachindex(h.steps)
+    ]
+    steps = html_table(
+        rows; headers = [
+            "step", "alpha", "Epush", "Epull", "objective", "seconds",
+            "iterations", "converged",
+        ]
+    )
+    return card("Continuation history", summary * steps)
 end
 
-function _fit_diagnostics_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Fit diagnostics</h2>")
+function _fit_diagnostics_card(d::ExplorerData)
     diagnostics = fit_diagnostics(d)
-    if diagnostics === nothing
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
-        keys = (
-            "Epush_fit", "Epush_dense", "Epull_fit", "Epull_dense",
-            "max_cube_violation", "max_oklab_deviation", "dense_divisions",
-        )
-        rows = [(k, number(Base.get(diagnostics, k, nothing))) for k in keys]
-        print(io, html_table(rows))
-    end
-    print(io, "</article>")
-    return
+    diagnostics === nothing &&
+        return card("Fit diagnostics", muted_note("Not available: no provenance file."))
+    keys = (
+        "Epush_fit", "Epush_dense", "Epull_fit", "Epull_dense",
+        "max_cube_violation", "max_oklab_deviation", "dense_divisions",
+    )
+    rows = [(k, number(Base.get(diagnostics, k, nothing))) for k in keys]
+    return card("Fit diagnostics", html_table(rows))
 end
 
-function _fit_chromaticity_card(io, d::ExplorerData)
-    print(io, "<section class=\"card\"><h2>Chromaticity displacement</h2>")
+function _fit_chromaticity_card(d::ExplorerData)
     c = d.derived
     if c.fitted_xy === nothing
-        print(io, "<p class=\"muted\">Not available: no fitted surrogate.</p>")
-    else
-        rows = []
-        for i in 1:4
-            push!(
-                rows, (
-                    c.codes[i],
-                    @sprintf("%.4f, %.4f", c.measured_xy[i][1], c.measured_xy[i][2]),
-                    @sprintf("%.4f, %.4f", c.fitted_xy[i][1], c.fitted_xy[i][2]),
-                    @sprintf("%.4f, %.4f", c.runtime_xy[i][1], c.runtime_xy[i][2]),
-                    number(
-                        sqrt(
-                            (c.fitted_xy[i][1] - c.measured_xy[i][1])^2 +
-                                (c.fitted_xy[i][2] - c.measured_xy[i][2])^2
-                        ),
+        return card("Chromaticity displacement", muted_note("Not available: no fitted surrogate."))
+    end
+    rows = []
+    for i in 1:4
+        push!(
+            rows, (
+                c.codes[i],
+                @sprintf("%.4f, %.4f", c.measured_xy[i][1], c.measured_xy[i][2]),
+                @sprintf("%.4f, %.4f", c.fitted_xy[i][1], c.fitted_xy[i][2]),
+                @sprintf("%.4f, %.4f", c.runtime_xy[i][1], c.runtime_xy[i][2]),
+                number(
+                    sqrt(
+                        (c.fitted_xy[i][1] - c.measured_xy[i][1])^2 +
+                            (c.fitted_xy[i][2] - c.measured_xy[i][2])^2
                     ),
-                )
+                ),
             )
-        end
-        print(
-            io, html_table(
-                rows; headers = [
-                    "pigment", "measured xy", "fitted xy", "runtime xy",
-                    "fitted − measured",
-                ]
-            )
-        )
-        print(
-            io,
-            "<p class=\"muted\">The fitted surrogate is pulled toward the ",
-            "measured pigments but pushed inside the sRGB cube, so its ",
-            "chromaticity differs from the raw K/S point. The runtime column ",
-            "adds the 8-bit forward-table quantization.</p>",
         )
     end
-    print(io, "</section>")
-    return
+    body = html_table(
+        rows; headers = [
+            "pigment", "measured xy", "fitted xy", "runtime xy",
+            "fitted − measured",
+        ]
+    ) * tag(
+        "p",
+        "The fitted surrogate is pulled toward the measured pigments but pushed " *
+            "inside the sRGB cube, so its chromaticity differs from the raw K/S " *
+            "point. The runtime column adds the 8-bit forward-table quantization.";
+        class = "muted",
+    )
+    return card("Chromaticity displacement", body)
 end
 
-function _fit_comparison_card(io, d::ExplorerData)
-    isempty(d.comparisons) && return nothing
-    print(io, "<section class=\"card\"><h2>Candidate comparison</h2>")
+function _fit_comparison_card(d::ExplorerData)
+    isempty(d.comparisons) && return ""
     rows = []
     for r in d.comparisons
         q = r["validation"]["quality"]
@@ -253,14 +227,18 @@ function _fit_comparison_card(io, d::ExplorerData)
             )
         )
     end
-    print(
-        io, html_table(
+    return card(
+        "Candidate comparison",
+        html_table(
             rows; headers = [
                 "candidate", "fit seconds", "table seconds",
                 "max gamut violation", "Oklab p99", "encoded channel p99", "termination", "model id",
             ]
-        )
+        ) * tag(
+            "p",
+            "Candidates share a versioned validation corpus. Solver and coefficient " *
+                "coordinates vary independently; no candidate is promoted.";
+            class = "muted",
+        ),
     )
-    print(io, "<p class=\"muted\">Candidates share a versioned validation corpus. Solver and coefficient coordinates vary independently; no candidate is promoted.</p></section>")
-    return nothing
 end

@@ -1,9 +1,9 @@
 # `/tables`: 2D slices through the inverse and forward lookup tables, and the
-# validation reports from the sidecar.
+# validation reports from the provenance file.
 #
 # The slice figure works from the runtime payload alone. The spectral-error
 # map and the validation cards additionally need the spectral reference and the
-# sidecar; when either is absent the page shows a note instead of failing.
+# provenance file; when either is absent the page shows a note instead of failing.
 
 """
     tables_slice_data(d, axis, level) -> NamedTuple
@@ -146,56 +146,55 @@ end
     tables_caption(d::ExplorerData) -> String
 
 The server-rendered validation cards: acceptance gates, the overridden gates,
-and the per-report summaries. Works without the sidecar.
+and the per-report summaries. Works without the provenance file.
 """
 function tables_caption(d::ExplorerData)
-    io = IOBuffer()
-    print(io, "<section class=\"cards\">")
-    _slice_card(io, d)
-    _gates_card(io, d)
-    _quality_card(io, d)
-    print(io, "</section><section class=\"cards\">")
-    _padding_card(io, d)
-    _continuity_card(io, d)
-    print(io, "</section><section class=\"cards\">")
-    _roundtrip_card(io, d)
-    _quantization_card(io, d)
-    print(io, "</section>")
-    return String(take!(io))
+    return cards_section(
+        [
+            card("Slice maps", _slice_body(d)),
+            card("Acceptance gates", _gates_body(d)),
+            card("LUT vs spectral quality", _quality_body(d)),
+        ]
+    ) * cards_section(
+        [
+            card("Forward padding error by depth", _padding_body(d)),
+            card("Inverse continuity", _continuity_body(d)),
+        ]
+    ) * cards_section(
+        [
+            card("Round trip", _roundtrip_body(d)),
+            card("Quantization", _quantization_body(d)),
+        ]
+    )
 end
 
-function _slice_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Slice maps</h2>")
+function _slice_body(d::ExplorerData)
     spectral = d.spectral === nothing ? "not available: the input database is absent" :
         "available at $(TABLE_SPECTRAL_N)² resolution"
-    print(
-        io, html_table(
-            [
-                ("grid", "$(PaintMix.grid_n(d.model))³"),
-                ("inverse source", "stored vertices, not re-encoded"),
-                ("forward plane", "c₄ fixed, c₁ and c₂ free"),
-                ("spectral error", spectral),
-            ]
-        )
+    return html_table(
+        [
+            ("grid", "$(PaintMix.grid_n(d.model))³"),
+            ("inverse source", "stored vertices, not re-encoded"),
+            ("forward plane", "c₄ fixed, c₁ and c₂ free"),
+            ("spectral error", spectral),
+        ]
+    ) * tag(
+        "p",
+        "The concentration fields are the inverse table's stored bytes; the " *
+            "residual is ‖x − M(U(x))‖ at the same vertices. The spectral-error " *
+            "map compares the forward table with the spectral model at the " *
+            "concentrations the runtime inverse recovers.";
+        class = "muted",
     )
-    print(
-        io,
-        "<p class=\"muted\">The concentration fields are the inverse table's ",
-        "stored bytes; the residual is ‖x − M(U(x))‖ at the same vertices. The ",
-        "spectral-error map compares the forward table with the spectral model ",
-        "at the concentrations the runtime inverse recovers.</p>",
-    )
-    print(io, "</article>")
-    return
 end
 
-function _gates_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Acceptance gates</h2>")
+function _gates_body(d::ExplorerData)
     rows = acceptance_gate_rows(d)
+    overridden = Set(promoted_gate_names(d))
+    io = IOBuffer()
     if isempty(rows)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
+        print(io, muted_note("Not available: no provenance file."))
     else
-        overridden = Set(promoted_gate_names(d))
         print(io, "<table class=\"data\"><tbody>")
         for (name, ok) in rows
             status = ok ? "pass" : "FAIL"
@@ -207,50 +206,46 @@ function _gates_card(io, d::ExplorerData)
         end
         print(io, "</tbody></table>")
     end
-    overridden = promoted_gate_names(d)
     if !isempty(overridden)
         print(
-            io, "<p class=\"warn\">Promoted with overridden gates: ",
-            _esc(join(overridden, ", ")), "</p>",
-        )
-    end
-    print(io, "</article>")
-    return
-end
-
-function _quality_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>LUT vs spectral quality</h2>")
-    q = validation_report(d, "quality")
-    if !(q isa AbstractDict)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
-        ch = Base.get(q, "encoded_channel_error", Base.get(q, "channel_error", Dict()))
-        ok = Base.get(q, "oklab_error", Dict())
-        print(
-            io, html_table(
-                [
-                    ("pairs", Base.get(q, "pairs", "?")),
-                    ("corpus colors", Base.get(q, "corpus_colors", "?")),
-                    ("encoded channel mean", number(Base.get(ch, "mean", nothing))),
-                    ("encoded channel p99", number(Base.get(ch, "p99", nothing))),
-                    ("encoded channel max", number(Base.get(ch, "max", nothing))),
-                    ("Oklab mean", number(Base.get(ok, "mean", nothing))),
-                    ("Oklab p99", number(Base.get(ok, "p99", nothing))),
-                    ("Oklab max", number(Base.get(ok, "max", nothing))),
-                ]
+            io, tag(
+                "p", "Promoted with overridden gates: " * _esc(join(overridden, ", "));
+                class = "warn",
             )
         )
     end
-    print(io, "</article>")
-    return
+    return String(take!(io))
 end
 
-function _padding_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Forward padding error by depth</h2>")
-    p = validation_report(d, "padding")
-    if !(p isa AbstractDict)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
+# A provenance-file validation report rendered by `body_fn`, or the standard
+# fallback when the provenance file is absent. `body_fn` comes first so callers can use `do`.
+function _report_body(body_fn, d::ExplorerData, key::AbstractString)
+    report = validation_report(d, key)
+    report isa AbstractDict || return muted_note("Not available: no provenance file.")
+    return body_fn(report)
+end
+
+function _quality_body(d::ExplorerData)
+    return _report_body(d, "quality") do q
+        ch = Base.get(q, "encoded_channel_error", Base.get(q, "channel_error", Dict()))
+        ok = Base.get(q, "oklab_error", Dict())
+        html_table(
+            [
+                ("pairs", Base.get(q, "pairs", "?")),
+                ("corpus colors", Base.get(q, "corpus_colors", "?")),
+                ("encoded channel mean", number(Base.get(ch, "mean", nothing))),
+                ("encoded channel p99", number(Base.get(ch, "p99", nothing))),
+                ("encoded channel max", number(Base.get(ch, "max", nothing))),
+                ("Oklab mean", number(Base.get(ok, "mean", nothing))),
+                ("Oklab p99", number(Base.get(ok, "p99", nothing))),
+                ("Oklab max", number(Base.get(ok, "max", nothing))),
+            ]
+        )
+    end
+end
+
+function _padding_body(d::ExplorerData)
+    return _report_body(d, "padding") do p
         by_depth = Base.get(p, "by_depth", Dict())
         rows = [
             (
@@ -259,84 +254,57 @@ function _padding_card(io, d::ExplorerData)
                 number(Base.get(by_depth[key], "max", nothing)),
             ) for key in sort(collect(keys(by_depth)))
         ]
-        print(io, html_table(rows; headers = ["depth", "mean", "p99", "max"]))
-        print(
-            io, "<p class=\"muted\">Rule: ", _esc(string(Base.get(p, "padding_rule", "?"))),
-            ". Depth 0 is the simplex boundary itself.</p>",
+        html_table(rows; headers = ["depth", "mean", "p99", "max"]) * tag(
+            "p",
+            "Rule: " * _esc(string(Base.get(p, "padding_rule", "?"))) *
+                ". Depth 0 is the simplex boundary itself.";
+            class = "muted",
         )
     end
-    print(io, "</article>")
-    return
 end
 
-function _continuity_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Inverse continuity</h2>")
-    c = validation_report(d, "continuity")
-    if !(c isa AbstractDict)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
+function _continuity_body(d::ExplorerData)
+    return _report_body(d, "continuity") do c
         jump = Base.get(c, "concentration_jump", Dict())
         decode = Base.get(c, "decode_error", Dict())
-        print(
-            io, html_table(
-                [
-                    ("lines", Base.get(c, "lines", "?")),
-                    ("concentration jump mean", number(Base.get(jump, "mean", nothing))),
-                    ("concentration jump p99", number(Base.get(jump, "p99", nothing))),
-                    ("concentration jump max", number(Base.get(jump, "max", nothing))),
-                    ("decode error p99", number(Base.get(decode, "p99", nothing))),
-                    ("decode error max", number(Base.get(decode, "max", nothing))),
-                ]
-            )
-        )
-        print(io, "<p class=\"muted\">", _esc(string(Base.get(c, "note", ""))), "</p>")
+        html_table(
+            [
+                ("lines", Base.get(c, "lines", "?")),
+                ("concentration jump mean", number(Base.get(jump, "mean", nothing))),
+                ("concentration jump p99", number(Base.get(jump, "p99", nothing))),
+                ("concentration jump max", number(Base.get(jump, "max", nothing))),
+                ("decode error p99", number(Base.get(decode, "p99", nothing))),
+                ("decode error max", number(Base.get(decode, "max", nothing))),
+            ]
+        ) * tag("p", _esc(string(Base.get(c, "note", ""))); class = "muted")
     end
-    print(io, "</article>")
-    return
 end
 
-function _roundtrip_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Round trip</h2>")
-    r = validation_report(d, "roundtrip")
-    if !(r isa AbstractDict)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
+function _roundtrip_body(d::ExplorerData)
+    return _report_body(d, "roundtrip") do r
         f32 = Base.get(r, "float32", Dict())
         f64 = Base.get(r, "float64", Dict())
-        print(
-            io, html_table(
-                [
-                    ("samples", Base.get(r, "samples", "?")),
-                    ("Float32 mean", number(Base.get(f32, "mean", nothing))),
-                    ("Float32 max", number(Base.get(f32, "max", nothing))),
-                    ("Float64 mean", number(Base.get(f64, "mean", nothing))),
-                    ("Float64 max", number(Base.get(f64, "max", nothing))),
-                ]
-            )
+        html_table(
+            [
+                ("samples", Base.get(r, "samples", "?")),
+                ("Float32 mean", number(Base.get(f32, "mean", nothing))),
+                ("Float32 max", number(Base.get(f32, "max", nothing))),
+                ("Float64 mean", number(Base.get(f64, "mean", nothing))),
+                ("Float64 max", number(Base.get(f64, "max", nothing))),
+            ]
         )
     end
-    print(io, "</article>")
-    return
 end
 
-function _quantization_card(io, d::ExplorerData)
-    print(io, "<article class=\"card\"><h2>Quantization</h2>")
-    q = validation_report(d, "quantization")
-    if !(q isa AbstractDict)
-        print(io, "<p class=\"muted\">Not available: no sidecar.</p>")
-    else
-        print(
-            io, html_table(
-                [
-                    ("vertices", Base.get(q, "vertices", "?")),
-                    ("invalid vertices", Base.get(q, "invalid_vertices", "?")),
-                    ("sum 255 fraction", number(Base.get(q, "sum_255_fraction", nothing))),
-                    ("rule", Base.get(q, "rule", "?")),
-                ]
-            )
-        )
-        print(io, "<p class=\"muted\">", _esc(string(Base.get(q, "note", ""))), "</p>")
+function _quantization_body(d::ExplorerData)
+    return _report_body(d, "quantization") do q
+        html_table(
+            [
+                ("vertices", Base.get(q, "vertices", "?")),
+                ("invalid vertices", Base.get(q, "invalid_vertices", "?")),
+                ("sum 255 fraction", number(Base.get(q, "sum_255_fraction", nothing))),
+                ("rule", Base.get(q, "rule", "?")),
+            ]
+        ) * tag("p", _esc(string(Base.get(q, "note", ""))); class = "muted")
     end
-    print(io, "</article>")
-    return
 end

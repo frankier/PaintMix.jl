@@ -36,6 +36,8 @@ using WGLMakie: Makie
 @oxidize
 
 include("colorimetry.jl")
+include("spectra.jl")
+include("cie.jl")
 include("data.jl")
 include("palette.jl")
 include("paint.jl")
@@ -43,6 +45,8 @@ include("tables.jl")
 include("fit.jl")
 include("narrative.jl")
 include("templates.jl")
+include("pages.jl")
+include("learn.jl")
 include("apps/interactions.jl")
 include("apps/spectra.jl")
 include("apps/cie.jl")
@@ -53,103 +57,26 @@ include("apps/fit.jl")
 include("apps/traces.jl")
 include("routes.jl")
 
+# Public API: the server entry points, the data container, and the names the
+# test suite exercises unqualified. Everything else stays module-internal and
+# is reached as `Explorer.name`.
 export ExplorerData,
     DerivedCurves,
-    SpectraReadout,
-    SpectraReadoutRow,
-    PigmentChromaticity,
-    CieProbe,
-    encoded,
-    linear,
-    xy_of_linear,
-    hex_from_linear,
-    spectral_locus,
-    srgb_primaries,
-    d65_xy,
-    wavelength_linear,
-    pigment_chromaticities,
-    nominal_xy,
-    mixture_gamut,
-    convex_hull,
-    clip_convex,
-    probe_xy,
-    NOMINAL_COLORS,
-    MixCurve,
-    MixerResult,
-    NominalRow,
-    pigment_rgb,
-    pigment_rgbs,
-    pigment_label,
-    nominal_rgb,
-    mix_curve,
-    ramp_hex,
-    ramp_gradient,
-    pairwise_ramps,
-    mixer_result,
-    mixer_ramp,
-    nominal_rows,
-    palette_cube_app,
-    palette_mixer_app,
-    palette_ramp_matrix,
-    palette_caption,
-    Brush,
-    PaintCanvas,
-    PickResult,
-    paint_canvas,
-    brush_from_weights,
-    brush_from_linear,
-    brush_from_hex,
-    picked_result,
-    dab!,
-    clear!,
-    paint_pixel,
-    canvas_image,
-    paint_app,
-    paint_caption,
-    PAINT_DEFAULT_SIZE,
-    TABLE_AXES,
-    TABLE_SPECTRAL_N,
-    slice_index,
-    slice_level_value,
-    slice_axis_labels,
-    concentration_fields,
-    basin_map,
-    residual_field,
-    ForwardPlane,
-    forward_plane,
-    spectral_error_field,
-    validation_report,
-    acceptance_gate_rows,
-    promoted_gate_names,
-    number,
-    FitHistory,
-    fit_history,
-    push_tolerance,
-    push_met_step,
-    fit_diagnostics,
-    tables_slice_data,
-    forward_image,
-    tables_app,
-    tables_caption,
-    fit_spectra_figure,
-    fit_history_figure,
-    fit_app,
-    fit_caption,
-    SPECTRA_QUANTITY_KEYS,
-    quantity_label,
-    quantity_log,
-    quantity_matrix,
-    fitted_matrix,
-    wavelength_index,
-    spectra_readout,
-    spectra_app,
-    spectra_caption,
-    cie_app,
-    cie_caption,
+    EXPLORER_DATA,
     load_explorer_data,
     serve_explorer,
     close_explorer,
     register_routes!,
-    EXPLORER_DATA
+    linear,
+    xy_of_linear,
+    hex_from_linear,
+    convex_hull,
+    clip_convex,
+    mix_curve,
+    paint_pixel,
+    canvas_image,
+    number,
+    push_tolerance,
+    wavelength_index
 
 end # module Explorer

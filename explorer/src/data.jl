@@ -1,7 +1,7 @@
 # ExplorerData assembly.
 #
 # One value is assembled at startup and cached for the process. Every source
-# degrades rather than throwing: a missing database, payload, or sidecar adds a
+# degrades rather than throwing: a missing database, payload, or provenance file adds a
 # note and the pages show a "not available" state. `ExplorerData` also has an
 # injectable keyword constructor, so tests can swap in a synthetic model
 # without touching disk.
@@ -133,7 +133,7 @@ function load_payload(override::Union{Nothing, AbstractString}, notes::Vector{St
     return synthetic_model(), "synthetic", nothing
 end
 
-# The sidecar sits next to the payload or in the release artifact directory.
+# The provenance file sits next to the payload or in the release artifact directory.
 function find_sidecar(model::PigmentModel, payload_path::Union{Nothing, AbstractString})
     id = PaintMix.model_id(model)
     if payload_path !== nothing
@@ -168,7 +168,7 @@ end
     load_explorer_data(; with_sidecar = true, payload_path = nothing) -> ExplorerData
 
 Assemble the viewer's data from the repository, degrading at every step. Pass
-`with_sidecar = false` to exercise the missing-sidecar path; pass
+`with_sidecar = false` to exercise the missing-provenance-file path; pass
 `payload_path` to pin a specific `.pmx`.
 """
 function load_explorer_data(;
@@ -218,12 +218,12 @@ function load_explorer_data(;
     if with_sidecar
         sidecar, sidecar_dir = find_sidecar(model, used_path)
         if sidecar === nothing
-            push!(notes, "provenance sidecar absent; fitted curves unavailable")
+            push!(notes, "provenance file absent; fitted curves unavailable")
         else
             traces = load_traces(sidecar, sidecar_dir, model, notes; payload_path = used_path)
         end
     else
-        push!(notes, "sidecar disabled (--no-sidecar)")
+        push!(notes, "provenance file disabled (--no-sidecar)")
     end
 
     fitted = nothing

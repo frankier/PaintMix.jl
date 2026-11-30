@@ -303,15 +303,13 @@ function spectra_caption(d::ExplorerData)
         push!(rows, ("Saunderson k2", string(d.spectra.k2)))
         note = string(Base.get(d.spectra.provenance, "kins_note", ""))
     end
-    io = IOBuffer()
-    print(io, "<section class=\"card caption\"><h2>Spectra caption</h2>")
-    print(io, html_table(rows))
+    body = html_table(rows)
     if !isempty(note)
-        print(
-            io, "<p class=\"warn\" title=\"", _esc(note), "\">kins contradiction: ",
-            _esc(note), "</p>",
+        body *= tag(
+            "p",
+            "K/S conflict (<a href=\"/learn#glossary\">glossary</a>): " * _esc(note);
+            class = "warn", title = _esc(note),
         )
     end
-    print(io, "</section>")
-    return String(take!(io))
+    return tag("section", tag("h2", "Spectra caption") * body; class = "card caption")
 end

@@ -89,7 +89,7 @@ end
         empty = Explorer.fit_caption(
             Explorer.ExplorerData(; model = Explorer.synthetic_model())
         )
-        @test occursin("Not available: no sidecar.", empty)
+        @test occursin("Not available: no provenance file.", empty)
     end
 
     @testset "figures build" begin

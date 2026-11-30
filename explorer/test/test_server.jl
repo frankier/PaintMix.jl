@@ -61,7 +61,7 @@ const SYNTHETIC_ID = "00000000000000000000000000000000"
         viewer = Explorer.serve_explorer(data; port = port, async = true)
         try
             body = String(HTTP.get("http://127.0.0.1:$port/provenance"; retry = false).body)
-            @test occursin("Not available: no sidecar.", body)
+            @test occursin("Not available: no provenance file.", body)
             @test occursin("sidecar disabled (--no-sidecar)", body)
         finally
             Explorer.close_explorer(viewer)
@@ -215,7 +215,7 @@ const SYNTHETIC_ID = "00000000000000000000000000000000"
             @test occursin("Recorded inverse probes unavailable", body)
             @test occursin("fourth concentration", body)
             @test occursin("Acceptance gates", body)
-            @test occursin("Not available: no sidecar.", body)
+            @test occursin("Not available: no provenance file.", body)
             @test occursin("not available: the input database is absent", body)
             @test !occursin("&lt;script", body)
 
@@ -236,7 +236,7 @@ const SYNTHETIC_ID = "00000000000000000000000000000000"
             @test occursin("Bonito.init_session", body)
             @test occursin("Fit data not available", body)
             @test occursin("Continuation trace unavailable", body)
-            @test occursin("Not available: no sidecar.", body)
+            @test occursin("Not available: no provenance file.", body)
             @test !occursin("&lt;script", body)
             @test occursin("aria-current=\"step\"", body)
             @test occursin("How can pigment mixtures fit inside sRGB?", body)

@@ -75,15 +75,19 @@ end
 _probe_values(v::AbstractVector) = join(number.(v), ", ")
 _probe_values(v) = number(v)
 
+# The walkthrough panel: one card whose heading is fixed and whose body the
+# caller assembles.
+_trace_panel(body) =
+    tag("section", tag("h2", "Inverse solve walkthrough") * body; class = "card", id = "inverse-trace")
+
 function inverse_trace_panel(d, params)
     trace = Base.get(d.traces, "inverse", nothing)
     probes = trace === nothing ? [] : trace["probes"]
     index = tryparse(Int, Base.get(params, "probe", "1"))
     row = index !== nothing && checkbounds(Bool, probes, index) ? probes[index] : nothing
     io = IOBuffer()
-    print(io, "<section class=\"card\" id=\"inverse-trace\"><h2>Inverse solve walkthrough</h2>")
     if trace === nothing
-        print(io, "<p class=\"muted\">Recorded inverse probes unavailable for this payload.</p>")
+        print(io, muted_note("Recorded inverse probes unavailable for this payload."))
     else
         print(io, "<form action=\"/tables#inverse-trace\"><label>Recorded probe <select name=\"probe\">")
         for (j, probe) in enumerate(probes)
@@ -102,13 +106,13 @@ function inverse_trace_panel(d, params)
         values = ntuple(i -> tryparse(Float64, Base.get(params, ("r", "g", "b")[i], "")), 3)
         if !all(x -> x !== nothing && 0 <= x <= 1, values)
             print(io, "<p>Enter three finite linear RGB channels from 0 to 1.</p>")
-            return String(take!(io)) * "</section>"
+            return _trace_panel(String(take!(io)))
         end
         rgb = SVector{3, Float64}(values)
         found = findfirst(p -> p["target"] == collect(rgb), probes)
         if found === nothing
             fresh_inverse_probe(io, d, rgb)
-            return String(take!(io)) * "</section>"
+            return _trace_panel(String(take!(io)))
         end
         row = probes[found]
     end
@@ -117,7 +121,7 @@ function inverse_trace_panel(d, params)
         print(io, "<p>Recorded diagnostic probe. The solve used independent seeds alongside table generation.</p>")
         inverse_probe_result(io, row, trace["evaluator"])
     end
-    return String(take!(io)) * "</section>"
+    return _trace_panel(String(take!(io)))
 end
 
 function fresh_inverse_probe(io, d, rgb)

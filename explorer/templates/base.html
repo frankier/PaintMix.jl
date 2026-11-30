@@ -12,12 +12,13 @@
   <div class="masthead">
     <a class="brand" href="/">PaintMix explorer</a>
     <nav aria-label="Main navigation">
-      <a href="/">Pipeline</a>
+      <a href="/">Start here</a>
+      <a href="/learn">Background</a>
+      <a href="/spectra">Pipeline</a>
       <a href="/paint">Try painting</a>
       <a href="/provenance">Data &amp; provenance</a>
     </nav>
   </div>
-  {{ banner |> safe }}
 </header>
 <main>
 {{ intro |> safe }}
@@ -26,6 +27,7 @@
 {{ next |> safe }}
 </main>
 <footer>
+  {{ banner |> safe }}
   <span>PaintMix · A pigment mixing model, from paper to implementation.</span>
 </footer>
 </body>

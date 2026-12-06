@@ -12,12 +12,12 @@ trap 'rm -rf "$work"' EXIT
 dest="$work/relocated"
 mkdir -p "$dest"
 cp "$out/paintmix.so" "$out/paintmix.h" "$out/reference.txt" "$dest/"
-cp -a "$out/paintmix_py" "$out/paintmix" "$dest/"
+cp -a "$out/paintmix_py" "$out/paintmix" "$out/paintmix_r" "$dest/"
 gcc -std=c11 -Wall -Wextra -I"$dest" "$here/client.c" \
     "$dest/paintmix.so" -Wl,-rpath,"$dest" -lm -o "$work/client"
 python=$(command -v "${PYTHON:-python3}")
 if command -v Rscript >/dev/null 2>&1 && \
-    Rscript --vanilla -e 'quit(status = !requireNamespace("rdyncall", quietly = TRUE))' >/dev/null 2>&1; then
+    Rscript --vanilla -e 'quit(status = !requireNamespace("jlbind", quietly = TRUE))' >/dev/null 2>&1; then
     rscript=$(command -v Rscript)
     mkdir -p "$work/rlib"
     R CMD INSTALL --no-multiarch --no-docs -l "$work/rlib" "$dest/paintmix" >/dev/null
@@ -27,7 +27,7 @@ else
 fi
 export LD_LIBRARY_PATH="$dest:$JULIA_LIB_DIR${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export PAINTMIX_PY_LIBRARY="$dest/paintmix.so"
-export PAINTMIX_R_LIBRARY="$dest/paintmix.so"
+export JLBIND_LIBRARY="$dest/paintmix_r/jlbind.so"
 export PATH="${PAINTMIX_CLEAN_PATH:-$(getconf PATH)}"
 if command -v julia >/dev/null 2>&1; then
     echo "set PAINTMIX_CLEAN_PATH to a command path without Julia" >&2

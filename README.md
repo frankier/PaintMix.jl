@@ -55,7 +55,7 @@ produce. Clipping happens only in `srgb8_from_linear`.
 | `src/` | the runtime package: tables, interpolation, latent algebra |
 | `data/default/` | the promoted release payload and the format contract |
 | `precompute/` | `PaintMixPrecompute`: spectra, surrogate fit, inverse solver, export |
-| `build/` | the C ABI, `juliac` compilation, and the generated C/Python/R bindings |
+| `build/` | the C ABI, released JuliaLibWrapping C/Python bindings, and jlbind R bindings |
 | `benchmarks/` | runtime benchmarks |
 | `explorer/` | standalone interactive viewer and experiment comparisons |
 | `test/` | fast runtime tests on synthetic tables |
@@ -88,8 +88,9 @@ Plan steps 1-6 and local release verification are implemented:
   * a promoted 256³ release payload in `data/default/default.pmx`
     (model id `f78bfa4fe793ca748d7647605cb37147`).
 
-The promoted release payload passes trimmed compilation and relocated C,
-Python and R checks, including execution without Julia on the client PATH.
+The historical promoted release verification used rdyncall for R and passed
+trimmed compilation and relocated C, Python and R checks without Julia on
+the client PATH. R now uses jlbind; see [build instructions](build/README.md).
 The [follow-up record](precompute/results/followups/README.md) retains the
 measured toolchain and hashes. Bundled distribution and the wider platform
 matrix remain release work.
@@ -161,7 +162,8 @@ julia --project=. -e 'using Pkg; Pkg.test()'          # runtime tests (fast)
 julia --project=precompute/test precompute/test/runtests.jl
 julia --project=test test/consumer_env.jl             # dependency isolation
 
-julia --project=build build/compile.jl --profile tiny # shared library + bindings
+Rscript --vanilla build/r/install-jlbind.R            # pinned jlbind bridge
+julia --project=build build/compile.jl --profile tiny # Julia 1.14+, all bindings
 bash build/smoke/run.sh                               # C + Python + R vs Julia
 
 julia --project=benchmarks benchmarks/run.jl --n 256

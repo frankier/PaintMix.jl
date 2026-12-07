@@ -10,6 +10,7 @@
 # bundled build (compile.jl --bundle) does not need that.
 
 set -euo pipefail
+: "${TMPDIR:?Set TMPDIR to disk-backed scratch storage}"
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 build_dir=$(dirname "$here")
@@ -40,18 +41,18 @@ status=0
 echo "== Python client"
 "${PYTHON:-python3}" "$here/client.py" "$out" "$out/reference.txt" || status=1
 
-# The R package needs rdyncall and the R toolchain. Skip with a message when
+# The R package needs jlbind and the R toolchain. Skip with a message when
 # they are not installed, so the C and Python checks still run on a host
 # without R.
 if command -v Rscript >/dev/null 2>&1 && \
-    Rscript --vanilla -e 'quit(status = !requireNamespace("rdyncall", quietly = TRUE))' >/dev/null 2>&1; then
+    Rscript --vanilla -e 'quit(status = !requireNamespace("jlbind", quietly = TRUE))' >/dev/null 2>&1; then
     echo "== R client"
     rlib="$work/rlib"
     mkdir -p "$rlib"
     R CMD INSTALL --no-multiarch --no-docs -l "$rlib" "$out/paintmix" >/dev/null || status=1
-    R_LIBS="$rlib" Rscript "$here/client.R" "$out" "$out/reference.txt" || status=1
+    R_LIBS="$rlib${R_LIBS:+:$R_LIBS}" Rscript "$here/client.R" "$out" "$out/reference.txt" || status=1
 else
-    echo "== R client (skipped: Rscript or rdyncall is not available)"
+    echo "== R client (skipped: Rscript or jlbind is not available)"
     if [ "${PAINTMIX_REQUIRE_R:-0}" = 1 ]; then
         echo "R smoke coverage is required for this run" >&2
         status=1

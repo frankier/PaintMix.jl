@@ -83,7 +83,7 @@ substitute for the production model: nothing here says anything about table
 quality, only about transport.
 
 
-## Promoted payload verification
+## Historical promoted payload verification (rdyncall)
 
 The production payload, model `f78bfa4fe793ca748d7647605cb37147`, was also
 compiled and checked with Julia 1.13.3, JuliaC 0.3.10, JLWInterop 0.2.0 and
@@ -108,3 +108,30 @@ runtime's shared libraries are still required for this non-bundled build.
 Bundling, a clean distribution image and other operating systems/architectures
 remain separate release checks. `PAINTMIX_REQUIRE_R=1` makes missing R
 coverage a failure; `smoke/relocate.sh` checks a separate copied output tree.
+
+The current R wrapper uses a separate jlbind image and C/Python use released
+JuliaLibWrapping. The counts and hashes above describe the previous toolchain;
+see [README.md](README.md) for the current build and smoke commands.
+
+## jlbind migration verification
+
+Verified on x86-64 Linux with Julia 1.14.0-beta2, JuliaLibWrapping 0.3.3,
+JuliaC 0.3.12 and jlbind revision
+`ee34f06c6b2bc2cd54eb540afebd9562b9674532`:
+
+| Check | Result |
+| --- | --- |
+| Tiny synthetic payload: C / Python / R | 1,781 / 1,783 / 1,824 passed |
+| Promoted payload: C / Python / R | 1,781 / 1,783 / 1,824 passed |
+| Relocated production libraries without Julia on PATH | All three clients passed |
+| Rebuild a runtime bundle from the installed R source package | Passed outside the checkout |
+| Relocated R bundle without Julia on PATH or a Julia loader path | 1,824 passed |
+| R source package check | `R CMD check`: OK |
+| Julia runtime tests | 6,274 passed |
+| C/Python-only build with Julia 1.13.4 | 1,781 / 1,783 passed |
+
+The production model is the same `f78bfa4fe793ca748d7647605cb37147` payload
+as above. Both R precisions, empty batches, invalid inputs, Float32 overflow,
+model identity, and input immutability are checked. Pointer and output-buffer
+contracts continue to be tested through C/Python. Other platforms and a clean
+distribution image remain release checks.

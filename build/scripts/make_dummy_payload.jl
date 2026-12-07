@@ -65,6 +65,7 @@ function main(args)
     end
     out = haskey(PROFILES, profile) ? args[2] : args[3]
     model = dummy_model(n)
+    mkpath(dirname(out))
     write_model(out, model)
     println(
         "wrote $out: n = $n, $(3 * n^3) bytes per table, ",

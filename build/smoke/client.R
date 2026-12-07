@@ -1,5 +1,5 @@
 #!/usr/bin/env Rscript
-# R smoke test for the compiled PaintMix ABI.
+# R smoke test for the jlbind PaintMix library.
 #
 #     Rscript client.R <out-dir> <reference.txt>
 #
@@ -90,13 +90,10 @@ main <- function(argv) {
   }
   out_dir <- argv[[1L]]
   ref_path <- argv[[2L]]
-  # Prefer the library the build just wrote over the copy `R CMD INSTALL`
-  # placed in the package. The variable is read by `.onLoad`, so it must be
-  # set before the package is attached.
-  lib <- file.path(out_dir, paste0("paintmix", .Platform$dynlib.ext))
-  if (file.exists(lib)) {
-    Sys.setenv(PAINTMIX_R_LIBRARY = lib)
-  }
+  # Select the R-specific artifact, independently of the C/Python library.
+  lib <- file.path(out_dir, "paintmix_r", paste0("jlbind", .Platform$dynlib.ext))
+  if (!file.exists(lib)) stop("Missing jlbind library: ", lib)
+  Sys.setenv(JLBIND_LIBRARY = normalizePath(lib))
   suppressPackageStartupMessages(library(paintmix))
 
   tokens <- scan(ref_path, what = character(), quiet = TRUE)
@@ -203,41 +200,41 @@ main <- function(argv) {
   e <- tryCatch({weighted_mix(rbind(a3), 0.0); NULL}, error = function(e) e)
   expect_code("zero total", e, PM_ERR_TOTAL)
 
-  arg <- paintmix:::.jlr_CVector_borrowed_Float64_arg
-  mix64 <- paintmix:::.jlr_paintmix_mix_f64
-
-  # A short output buffer must be reported as PM_ERR_LENGTH, not corrupt
-  # memory. The generated low-level binding raises a condition for any
-  # non-zero status.
-  e <- tryCatch({mix64(arg(a3), arg(b3), 0.5, arg(numeric(2L))); NULL}, error = function(e) e)
-  expect_code("short output buffer", e, PM_ERR_LENGTH)
-  if (!is.null(e) && grepl("shorter than element count", conditionMessage(e), fixed = TRUE)) {
-    ok()
-  } else {
-    fail("short buffer message")
+  # R owns result allocation; pointer/output-buffer checks remain in C/Python.
+  for (precision in c("double", "single")) {
+    e <- tryCatch({encode(c(1, 2), precision); NULL}, error = function(e) e)
+    expect_code("short RGB", e, PM_ERR_LENGTH)
+    e <- tryCatch({decode(numeric(6), precision); NULL}, error = function(e) e)
+    expect_code("short latent", e, PM_ERR_LENGTH)
+    e <- tryCatch({decode(c(rep(0, 6), Inf), precision); NULL}, error = function(e) e)
+    expect_code("non-finite latent", e, PM_ERR_NONFINITE)
+    e <- tryCatch({mix(c(NA_real_, 0, 0), b3, 0.5, precision); NULL}, error = function(e) e)
+    expect_code("NA color", e, PM_ERR_NONFINITE)
+    e <- tryCatch({mix(a3, b3, numeric(0), precision); NULL}, error = function(e) e)
+    expect_code("empty fraction", e, PM_ERR_LENGTH)
+    e <- tryCatch({weighted_mix(numeric(0), numeric(0), precision); NULL}, error = function(e) e)
+    expect_code("empty weighted mix", e, PM_ERR_TOTAL)
+    empty <- bulk_mix(numeric(0), numeric(0), numeric(0), precision)
+    if (identical(dim(empty), c(0L, 3L))) ok() else fail("empty bulk shape")
+    bulk <- bulk_mix(a, b, ts, precision)
+    flat <- bulk_mix(as.double(t(a)), as.double(t(b)), ts, precision)
+    if (identical(bulk, flat)) ok() else fail("flat/matrix bulk agreement")
+    for (i in seq_along(ts)) {
+      scalar <- mix(a[i, ], b[i, ], ts[[i]], precision)
+      for (k in 1:3) close("bulk/scalar agreement", bulk[i, k], scalar[[k]], 0)
+    }
+    before <- a
+    invisible(bulk_mix(a, a, ts, precision))
+    if (identical(a, before)) ok() else fail("input mutation")
   }
-
-  # count == 0 succeeds and writes nothing.
-  bm64 <- paintmix:::.jlr_paintmix_bulk_mix_f64
-  sentinel <- c(7.0, 7.0, 7.0)
-  empty <- numeric(0L)
-  e <- tryCatch({
-    bm64(arg(empty), arg(empty), arg(empty), arg(sentinel), 0)
-    NULL
-  }, error = function(e) e)
-  if (is.null(e)) ok() else fail(sprintf("zero-length bulk mix raised %s", e$code))
-  if (!identical(sentinel, c(7.0, 7.0, 7.0))) {
-    fail("zero-length bulk mix wrote output")
-  } else {
+  e <- tryCatch({encode(c(1e40, 0, 0), "single"); NULL}, error = function(e) e)
+  expect_code("Float32 overflow", e, PM_ERR_NONFINITE)
+  e <- tryCatch({weighted_mix(rbind(a3, b3), c(1e308, 1e308)); NULL}, error = function(e) e)
+  expect_code("weight total overflow", e, PM_ERR_NONFINITE)
+  if (identical(info$model_id_hex,
+                paste(sprintf("%02x", as.integer(want_id)), collapse = ""))) {
     ok()
-  }
-
-  # A null pointer with a positive count is PM_ERR_NULL.
-  null_carrier <- rdyncall::cdata("CVector_borrowed_Float64")
-  null_carrier$dims <- 3L
-  null_carrier$data <- new("externalptr")
-  e <- tryCatch({mix64(null_carrier, arg(b3), 0.5, arg(numeric(3L))); NULL}, error = function(e) e)
-  expect_code("null input", e, PM_ERR_NULL)
+  } else fail("model identifier hex")
 
   # Decoding the encoded value reproduces the input to double precision.
   encoded <- encode(a3)

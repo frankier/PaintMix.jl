@@ -11,7 +11,6 @@
 #                         or "grid N"
 #   --out DIR             artifact directory (default build/out)
 #   --libname NAME        library name (default paintmix)
-#   --rname NAME          R package name (default the library name)
 #   --bundle              also produce a self-contained runtime bundle
 #   --no-python           skip the Python package target
 #   --no-r                skip the R package target
@@ -22,7 +21,8 @@
 # the selected payload to `build/data/payload.pmx` first: that path is what
 # `library.jl` reads while the image is built.
 
-push!(LOAD_PATH, joinpath(@__DIR__, "build-env"))
+# Keep the tools' locked dependency graph ahead of the workspace manifest.
+pushfirst!(LOAD_PATH, joinpath(@__DIR__, "build-env"))
 using ArgParse
 using JuliaLibWrapping
 using JuliaC
@@ -54,9 +54,6 @@ function parse_args(args)
         help = "library name"
         arg_type = String
         default = "paintmix"
-        "--rname"
-        help = "R package name (default: the library name)"
-        arg_type = String
         "--bundle"
         help = "also produce a self-contained runtime bundle"
         action = :store_true
@@ -93,6 +90,9 @@ Build `paintmix.so`, `paintmix.h`, the `paintmix_py` ctypes package, and the
 `paintmix` R package.
 """
 function compile(opts)
+    if opts["r"] && VERSION < v"1.14.0-"
+        error("the jlbind R build requires Julia 1.14 or later; use --no-r for C/Python only")
+    end
     profile = opts["profile"]
     payload = profile === nothing ? String(opts["payload"]) : make_payload(profile)
     isfile(payload) || error(
@@ -128,18 +128,7 @@ function compile(opts)
             ),
         )
     end
-    rname = opts["rname"] === nothing ? libname : String(opts["rname"])
-    if opts["r"]
-        bundle = opts["bundle"]
-        push!(
-            targets,
-            RTarget(
-                out, rname, libname;
-                bundle_subdir = bundle ? "bundle" : nothing,
-            ),
-        )
-    end
-    isempty(targets) && error("no targets selected")
+    isempty(targets) && error("select at least one of the C or Python targets")
 
     result = build_library(
         joinpath(BUILD_DIR, "library.jl"), targets;
@@ -148,13 +137,13 @@ function compile(opts)
         libdir = out,
         trim = :safe,
         bundle = opts["bundle"],
-        verbose = true,
+        verbose = false,
     )
     if opts["python"]
         _finish_python_target(out, libname, opts["bundle"])
     end
     if opts["r"]
-        _finish_r_target(out, rname, libname, opts["bundle"])
+        _build_r_target(out, opts["bundle"])
     end
     println("library:  ", result.library)
     println("abi:      ", result.abi_path)
@@ -200,31 +189,29 @@ function _finish_python_target(out::AbstractString, libname::AbstractString, bun
 end
 
 """
-    _finish_r_target(out, rname, libname, bundle)
+    _build_r_target(out, bundle)
 
-Install the maintained façade over the generated starter and, for a
-non-bundled build, place the shared library in `inst/` so the generated
-loader finds it once `R CMD INSTALL` has moved that tree to the package root.
-The generated `R/lowlevel.R` is never edited.
+Stage a self-contained R source package and compile its jlbind entrypoints.
+The vendored runtime source keeps installed packages independent of this checkout.
 """
-function _finish_r_target(
-        out::AbstractString, rname::AbstractString, libname::AbstractString, bundle::Bool
-    )
-    pkg = joinpath(out, rname)
-    facade = joinpath(BUILD_DIR, "r", "_facade.R")
-    if isfile(facade)
-        cp(facade, joinpath(pkg, "R", "facade.R"); force = true)
-        println("façade:   ", joinpath(pkg, "R", "facade.R"))
+function _build_r_target(out::AbstractString, bundle::Bool)
+    pkg = abspath(joinpath(out, "paintmix"))
+    cp(joinpath(BUILD_DIR, "r", "paintmix"), pkg; force = true)
+    binding = joinpath(pkg, "inst", "julia")
+    runtime = joinpath(binding, "vendor", "PaintMix")
+    mkpath(runtime)
+    root = dirname(BUILD_DIR)
+    project = TOML.parsefile(joinpath(root, "Project.toml"))
+    delete!(project, "workspace")
+    open(joinpath(runtime, "Project.toml"), "w") do io
+        TOML.print(io, project)
     end
-    if !bundle
-        inst = joinpath(pkg, "inst")
-        mkpath(inst)
-        cp(
-            joinpath(out, libname * "." * Libdl.dlext),
-            joinpath(inst, libname * "." * Libdl.dlext);
-            force = true,
-        )
-    end
+    cp(joinpath(root, "src"), joinpath(runtime, "src"))
+    mkpath(joinpath(binding, "data"))
+    cp(DEFAULT_PAYLOAD, joinpath(binding, "data", "payload.pmx"))
+    script = joinpath(BUILD_DIR, "r", "build.R")
+    library = abspath(joinpath(out, "paintmix_r"))
+    run(addenv(`Rscript --vanilla $script $pkg $library $bundle`, "JULIA" => joinpath(Sys.BINDIR, "julia")))
     return nothing
 end
 
@@ -232,4 +219,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     compile(parse_args(ARGS))
 end
 
-pop!(LOAD_PATH)
+popfirst!(LOAD_PATH)

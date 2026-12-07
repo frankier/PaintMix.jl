@@ -1,0 +1,12 @@
+Package: paintmix
+Title: Practical Pigment Mixing
+Version: 0.1.0
+Authors@R: person("PaintMix", "contributors", role = c("aut", "cre"),
+    email = "frankier@users.noreply.github.com")
+Description: Mix linear-light RGB colors using precomputed pigment lookup
+    tables. Julia kernels and the model are compiled ahead of time with jlbind.
+License: file LICENSE
+Encoding: UTF-8
+Imports: jlbind (>= 0.1.0.9000)
+SystemRequirements: Julia (>= 1.14) to compile the library
+Config/jlbind: julia

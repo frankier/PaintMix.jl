@@ -21,7 +21,8 @@
 # the selected payload to `build/data/payload.pmx` first: that path is what
 # `library.jl` reads while the image is built.
 
-push!(LOAD_PATH, joinpath(@__DIR__, "build-env"))
+# Keep the tools' locked dependency graph ahead of the workspace manifest.
+pushfirst!(LOAD_PATH, joinpath(@__DIR__, "build-env"))
 using ArgParse
 using JuliaLibWrapping
 using JuliaC
@@ -218,4 +219,4 @@ if abspath(PROGRAM_FILE) == @__FILE__
     compile(parse_args(ARGS))
 end
 
-pop!(LOAD_PATH)
+popfirst!(LOAD_PATH)

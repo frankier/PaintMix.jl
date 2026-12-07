@@ -54,6 +54,8 @@ bash build/smoke/run.sh                                    # C + Python + R vs J
 The C/Python library project pins JLWInterop 0.2.0 and StaticArrays 1.9.24.
 The tools project pins released JuliaLibWrapping 0.3.3 and JuliaC 0.3.12;
 there is no wrapping fork. `build/build-env/Manifest.toml` locks these tools.
+The build driver gives that environment precedence over the workspace so
+tool dependencies resolve to the versions installed from its own lockfile.
 C/Python builds support Julia 1.13 or later. Building all targets requires
 Julia 1.14 or later and R with jlbind. The runtime package still supports
 Julia 1.13 and depends only on StaticArrays.
